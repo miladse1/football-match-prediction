@@ -1,0 +1,29 @@
+{
+  "features": {
+    "home_win_rate_l5": 0.4,
+    "away_win_rate_l5": 0.2,
+    "home_goals_scored_avg_l5": 2.0,
+    "away_goals_scored_avg_l5": 1.2,
+    "home_goals_conceded_avg_l5": 2.0,
+    "away_goals_conceded_avg_l5": 1.4,
+    "home_points_l5": 7.0,
+    "away_points_l5": 5.0,
+    "home_gd_l5": 0.0,
+    "away_gd_l5": -1.0,
+    "home_home_win_rate_l5": 0.6,
+    "away_away_win_rate_l5": 0.2,
+    "h2h_home_win_rate_n": 0.6666666666666666,
+    "home_elo": 1664.1587436422606,
+    "away_elo": 1565.0221719634133,
+    "home_draw_rate_l5": 0.2,
+    "away_draw_rate_l5": 0.4,
+    "home_home_draw_rate_l5": 0.4,
+    "away_away_draw_rate_l5": 0.4,
+    "h2h_draw_rate_n": 0.1111111111111111,
+    "elo_abs_diff": 99.1365716788473,
+    "ppg_diff_l5": 0.3999999999999999,
+    "gf_diff_l5": 0.8,
+    "ga_diff_l5": 0.6000000000000001,
+    "recent_total_goals_avg_l5": 3.3
+  }
+}

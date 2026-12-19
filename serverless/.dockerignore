@@ -1,0 +1,7 @@
+# The image needs only requirements.txt, football_inference/ and build/model.json.
+*
+!requirements.txt
+!football_inference/
+!build/model.json
+**/__pycache__
+**/*.pyc

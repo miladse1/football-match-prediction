@@ -24,6 +24,7 @@ class Credentials:
     access_key: str
     secret_key: str
     session_token: str | None = None
+    expiration: str | None = None  # ISO-8601, as returned by export-credentials
 
     def __repr__(self) -> str:  # never leak secrets into logs or tracebacks
         return f"Credentials(access_key='{self.access_key[:4]}…', secret_key='***', session_token={'***' if self.session_token else None})"
@@ -43,7 +44,7 @@ def credentials_from_cli(profile: str) -> Credentials:
     if result.returncode != 0:
         raise RuntimeError(f"could not get credentials for profile {profile!r}; run: aws login --profile {profile}\n{result.stderr.strip()}")
     data = json.loads(result.stdout)
-    return Credentials(data["AccessKeyId"], data["SecretAccessKey"], data.get("SessionToken"))
+    return Credentials(data["AccessKeyId"], data["SecretAccessKey"], data.get("SessionToken"), data.get("Expiration"))
 
 
 def _hmac(key: bytes, message: str) -> bytes:

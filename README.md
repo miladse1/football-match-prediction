@@ -258,6 +258,14 @@ Stop services: `docker compose stop`. Start the dashboard later with `docker com
 - **Reproducible model artifacts.** Each artifact is named by its `model_runs` id, so an old run always points at the model it actually produced. `registry.py` is the single lookup for the current production model.
 - **No duplicate runs.** A retrain whose inputs and scores are unchanged reuses its existing model run rather than inserting another one plus a full copy of the holdout predictions.
 
+## Serverless inference (AWS Lambda)
+
+The Premier League model is also exported to a NumPy-only container image and served by
+three ARM64 Lambda functions (512, 1,024 and 2,048 MB) behind an IAM-authenticated HTTP
+API. A reproducible benchmark compares their cold starts, warm latency, throughput and
+cost per 1,000 predictions. See [serverless/README.md](serverless/README.md) and
+[serverless/BENCHMARK.md](serverless/BENCHMARK.md).
+
 ## Limitations
 
 - Five leagues only (football-data.co.uk codes `E0`, `SP1`, `D1`, `I1`, `F1`); no cups or European competitions

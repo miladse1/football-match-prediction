@@ -6,10 +6,10 @@ for a benchmark of cold-start latency, warm latency, throughput and cost per 1,0
 predictions at 512 MB, 1,024 MB and 2,048 MB.
 
 **Status:** deployed to AWS `us-east-2` as three ARM64 functions (512, 1,024 and 2,048 MB)
-behind an IAM-authenticated HTTP API, and smoke-tested against local inference. See
-[DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md). The benchmark itself has **not** been run, and
-there are **no benchmark results yet**. Timings from the local emulator are not Lambda
-measurements.
+behind an IAM-authenticated HTTP API, smoke-tested against local inference, and
+benchmarked. See [DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md) for the deployment and
+[BENCHMARK.md](BENCHMARK.md) for the benchmark's method, results and limitations.
+Timings from the local emulator are not Lambda measurements.
 
 This directory is separate from the data pipeline. It reads the pipeline's reports and
 artifacts but changes nothing in `src/`, the DAG or the database.
@@ -26,7 +26,11 @@ artifacts but changes nothing in `src/`, the DAG or the database.
 | `smoke_test.py` | Calls the running container through the emulator |
 | `infra/` | CloudFormation: ECR repository stack, Lambda + HTTP API stack |
 | `cloud/` | `deploy.sh`, `destroy.sh`, cost estimate, SigV4 signer, AWS smoke test |
+| `bench/` | Benchmark harness: signed keep-alive client, runner, sleep guard, CloudWatch join, statistics, cost, report and charts |
+| `results/` | Sanitised raw benchmark data, summaries and charts per run; ECR scan analysis |
+| `requirements-bench.txt` | matplotlib, for the benchmark charts (local only) |
 | `DEPLOYMENT_PLAN.md` | AWS account model, deployment, cost, cleanup, known issues |
+| `BENCHMARK.md` | Benchmark method, findings, limitations, image vulnerability analysis |
 | `examples/request.json` | One real 2025/26 holdout match (Liverpool v Brentford, 24 May 2026) |
 | `tests/` | Unit tests, run by the root `pytest` |
 | `build/` | Exported model; generated, git-ignored |
@@ -159,4 +163,5 @@ fails the build, not the first cold start.
   the match history in PostgreSQL, which the Lambda does not have.
 * The exported file is a snapshot. Re-export and rebuild after the pipeline promotes a new
   run; `metadata.source_artifact_sha256` shows which artifact an image contains.
-* No benchmark harness yet; see [DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md) for deployment limitations.
+* Benchmark limitations are listed in [BENCHMARK.md](BENCHMARK.md); deployment limitations in
+  [DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md).

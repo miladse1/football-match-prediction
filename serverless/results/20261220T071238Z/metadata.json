@@ -1,0 +1,245 @@
+{
+ "run_id": "20261220T071238Z",
+ "dry_run": false,
+ "started_utc": "2026-12-20T07:12:45Z",
+ "finished_utc": "2026-12-20T07:34:23Z",
+ "harness": {
+  "commit": "1a6da742dce2",
+  "dirty": true
+ },
+ "client": {
+  "python": "3.14.6",
+  "os": "Darwin",
+  "machine": "arm64",
+  "connection": "HTTPS keep-alive, one connection per client thread; connection set-up excluded from e2e_ms",
+  "sleep_prevention": "caffeinate -i -s for the duration of the run",
+  "max_clock_gap_s": 0.018
+ },
+ "region": "us-east-2",
+ "image": {
+  "digest": "sha256:4bd901129fbd0ee0131dd72358c1130c8911fcf9baa3a27ab5d322fef3ce8c41",
+  "context_tag": "ctx-9e4ba2ed7b04",
+  "size_bytes": 220222438,
+  "pushed_at": "2026-12-19T23:57:35.895000-05:00"
+ },
+ "functions": {
+  "512": {
+   "name": "football-inference-512",
+   "architecture": "arm64",
+   "memory_mb": 512,
+   "timeout_s": 10,
+   "ephemeral_storage_mb": 512,
+   "code_sha256": "4bd901129fbd0ee0131dd72358c1130c8911fcf9baa3a27ab5d322fef3ce8c41"
+  },
+  "1024": {
+   "name": "football-inference-1024",
+   "architecture": "arm64",
+   "memory_mb": 1024,
+   "timeout_s": 10,
+   "ephemeral_storage_mb": 512,
+   "code_sha256": "4bd901129fbd0ee0131dd72358c1130c8911fcf9baa3a27ab5d322fef3ce8c41"
+  },
+  "2048": {
+   "name": "football-inference-2048",
+   "architecture": "arm64",
+   "memory_mb": 2048,
+   "timeout_s": 10,
+   "ephemeral_storage_mb": 512,
+   "code_sha256": "4bd901129fbd0ee0131dd72358c1130c8911fcf9baa3a27ab5d322fef3ce8c41"
+  }
+ },
+ "api": {
+  "type": "HTTP API",
+  "auth": "AWS_IAM",
+  "throttle_rate_rps": 10.0,
+  "throttle_burst": 20,
+  "throttle_scope": "per route (stage default)"
+ },
+ "account_concurrency": {
+  "limit": 10,
+  "unreserved": 10
+ },
+ "prices": {
+  "usd": {
+   "lambda_gb_s": 1.33334e-05,
+   "lambda_req": 2e-07,
+   "http_api_req": 1e-06,
+   "ecr_storage": 0.1,
+   "logs_ingest": 0.5,
+   "logs_storage": 0.03,
+   "logs_scan": 0.005,
+   "data_out": 0.09
+  },
+  "source": "AWS Price List API, first non-zero on-demand tier",
+  "region": "us-east-2",
+  "fetched_utc": "2026-12-20T07:12:45Z"
+ },
+ "payload": {
+  "source": "examples/request.json",
+  "sha256": "749708684a2e2bb50a89f4b5b88805b4b18c87e9aafb7f928560399c537eeabe",
+  "bytes": 711,
+  "expected_probabilities": {
+   "away": 0.17711719225905687,
+   "draw": 0.196923269792367,
+   "home": 0.6259595379485762
+  },
+  "tolerance": 1e-12
+ },
+ "parameters": {
+  "region": "us-east-2",
+  "phases": "warm,throughput,cold",
+  "warm_n": 250,
+  "warmups": 5,
+  "warm_interval": 0.2,
+  "cold_target": 20,
+  "cold_max_attempts": 30,
+  "rates": [
+   2.0,
+   5.0,
+   8.0
+  ],
+  "step_seconds": 60,
+  "tp_warmups": 3,
+  "cooldown": 10,
+  "workers": 16,
+  "seed": 20261220,
+  "budget": 5.0,
+  "dry_run": false,
+  "restore": false
+ },
+ "plan_per_function": {
+  "warm": 255,
+  "cold": 30,
+  "throughput": 903
+ },
+ "projected_cost_usd_pessimistic": 0.038401357225758576,
+ "requests_sent": 3534,
+ "credential_fetches": 3,
+ "cold_method": "update-function-configuration sets a fresh BENCH_COLD_NONCE value; after LastUpdateStatus=Successful one request is sent; afterwards the variable is removed",
+ "cold": {
+  "attempts": {
+   "512": 20,
+   "1024": 20,
+   "2048": 20
+  },
+  "verified": {
+   "512": 20,
+   "1024": 20,
+   "2048": 20
+  },
+  "restored": {
+   "512": {
+    "environment_after": null,
+    "last_update_status": "Successful"
+   },
+   "1024": {
+    "environment_after": null,
+    "last_update_status": "Successful"
+   },
+   "2048": {
+    "environment_after": null,
+    "last_update_status": "Successful"
+   }
+  }
+ },
+ "throughput_steps": [
+  {
+   "memory_mb": 512,
+   "rate_rps": 2.0,
+   "sent": 120,
+   "non_200": 0
+  },
+  {
+   "memory_mb": 512,
+   "rate_rps": 5.0,
+   "sent": 300,
+   "non_200": 0
+  },
+  {
+   "memory_mb": 512,
+   "rate_rps": 8.0,
+   "sent": 480,
+   "non_200": 0
+  },
+  {
+   "memory_mb": 1024,
+   "rate_rps": 2.0,
+   "sent": 120,
+   "non_200": 0
+  },
+  {
+   "memory_mb": 1024,
+   "rate_rps": 5.0,
+   "sent": 300,
+   "non_200": 0
+  },
+  {
+   "memory_mb": 1024,
+   "rate_rps": 8.0,
+   "sent": 480,
+   "non_200": 0
+  },
+  {
+   "memory_mb": 2048,
+   "rate_rps": 2.0,
+   "sent": 120,
+   "non_200": 0
+  },
+  {
+   "memory_mb": 2048,
+   "rate_rps": 5.0,
+   "sent": 300,
+   "non_200": 0
+  },
+  {
+   "memory_mb": 2048,
+   "rate_rps": 8.0,
+   "sent": 480,
+   "non_200": 0
+  }
+ ],
+ "stack_drift_after_restore": "IN_SYNC",
+ "cloudwatch_metrics": {
+  "window_utc": [
+   "2026-12-20T07:11:00+00:00",
+   "2026-12-20T07:36:00+00:00"
+  ],
+  "per_function": {
+   "512": {
+    "Invocations": 1178.0,
+    "Errors": 0.0,
+    "Throttles": 0.0,
+    "ConcurrentExecutions": 1.0
+   },
+   "1024": {
+    "Invocations": 1178.0,
+    "Errors": 0.0,
+    "Throttles": 0.0,
+    "ConcurrentExecutions": 1.0
+   },
+   "2048": {
+    "Invocations": 1178.0,
+    "Errors": 0.0,
+    "Throttles": 0.0,
+    "ConcurrentExecutions": 1.0
+   }
+  }
+ },
+ "cloudwatch_logs": {
+  "512": {
+   "events_in_run_window": 4734,
+   "message_bytes_in_run_window": 508116,
+   "log_group_stored_bytes": 0
+  },
+  "1024": {
+   "events_in_run_window": 4733,
+   "message_bytes_in_run_window": 509051,
+   "log_group_stored_bytes": 0
+  },
+  "2048": {
+   "events_in_run_window": 4734,
+   "message_bytes_in_run_window": 509309,
+   "log_group_stored_bytes": 0
+  }
+ }
+}

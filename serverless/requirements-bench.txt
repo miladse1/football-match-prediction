@@ -1,0 +1,2 @@
+# Local-only extras for serverless/bench/report.py (charts). Not part of the Lambda image.
+matplotlib==3.11.2

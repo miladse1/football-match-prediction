@@ -35,25 +35,24 @@ MEMORY_MB = (512, 1024, 2048)
 
 # Pessimistic assumptions. Billed duration includes the INIT phase for cold starts.
 SCENARIOS = {
-    "this milestone: deploy + smoke tests": {
+    "Phase 3: deploy + smoke tests (done)": {
         "per_memory": {"cold": 2, "warm": 10, "batch": 2},
         "api_share": 1.0,  # fraction of invocations that go through API Gateway
         "extra_api_requests": 20,  # 403/404 probes that never reach Lambda
         "ecr_gb_months": 0.5,
         "logs_insights_gb": 0.1,
     },
-    "next milestone: full benchmark (planned)": {
-        # per memory size: 30 forced cold starts, 1,000 sequential warm requests,
-        # 300 s at 10 req/s for throughput, 200 batch requests; every warm/throughput
-        # request run twice (through API Gateway and by direct invoke).
-        "per_memory": {"cold": 30, "warm": 2 * (1000 + 3000), "batch": 200},
-        "api_share": 0.5,
-        "extra_api_requests": 100,
+    "Phase 4: benchmark (bench/run.py defaults, plus dry runs)": {
+        # per memory size: up to 30 forced cold starts; 5 warm-ups + 250 warm requests;
+        # 60 s each at 2, 5 and 8 req/s (900 requests); up to 40 dry-run requests.
+        "per_memory": {"cold": 30, "warm": 5 + 250 + 900 + 40, "batch": 0},
+        "api_share": 1.0,
+        "extra_api_requests": 0,
         "ecr_gb_months": 0.5,
-        "logs_insights_gb": 2.0,
+        "logs_insights_gb": 0.0,  # the harness uses filter-log-events, not Logs Insights
     },
 }
-BILLED_MS = {"cold": 2000, "warm": 50, "batch": 200}
+BILLED_MS = {"cold": 3000, "warm": 50, "batch": 200}
 LOG_BYTES_PER_INVOCATION = 1536
 RESPONSE_BYTES = 2048
 SAFETY_FACTOR = 10
@@ -132,7 +131,7 @@ def main() -> int:
             print(f"  {label:<26} {quantity:>26}   ${cost:9.4f}")
         print(f"  {'total':<26} {'':>26}   ${total:9.4f}   (x{SAFETY_FACTOR} safety: ${total * SAFETY_FACTOR:.2f})\n")
         worst += total * SAFETY_FACTOR
-    print(f"Both milestones with the x{SAFETY_FACTOR} safety factor: ${worst:.2f} (budget ${args.budget:.2f})")
+    print(f"All scenarios with the x{SAFETY_FACTOR} safety factor: ${worst:.2f} (budget ${args.budget:.2f})")
     return 0 if worst <= args.budget else 1
 
 

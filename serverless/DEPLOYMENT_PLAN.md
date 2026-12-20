@@ -1,7 +1,7 @@
 # AWS deployment: serverless inference
 
-**Status:** deployed to `us-east-2` and smoke-tested (20/20 checks). The benchmark itself
-has **not** been run. No benchmark results exist yet.
+**Status:** deployed to `us-east-2`, smoke-tested (20/20 checks) and benchmarked on
+20 December 2026. Results and method: [BENCHMARK.md](BENCHMARK.md).
 
 Three ARM64 Lambda functions (512, 1,024 and 2,048 MB) run the same Phase 1 image
 behind an IAM-authenticated, throttled HTTP API. Everything is defined in two
@@ -85,14 +85,19 @@ output `InvokeResourcePattern`.
 ## 5. Cost
 
 `cloud/estimate_cost.py` multiplies live AWS list prices by explicit, pessimistic usage.
-It assumes a 2 s billed cold start (the init phase is billed) and 50 ms warm calls; the
-measured warm calls take about 2–3 ms. On 20 December 2026 its gross estimates, before the
-free tier and credits, were:
+It assumes a 3 s billed cold start (the init phase is billed) and 50 ms warm calls; the
+benchmark measured about 265 ms and 2–3 ms. On 20 December 2026 its gross estimates, before
+the free tier and credits, were:
 
 | Scope | Gross estimate | ×10 safety |
 |---|---:|---:|
 | Deploy + smoke tests | $0.05 | $0.51 |
-| Planned benchmark (≈24,700 invocations, ≈12,400 API requests) | $0.12 | $1.22 |
+| Benchmark (`bench/run.py` defaults plus dry runs, 3,675 requests) | $0.06 | $0.65 |
+
+Measured afterwards: the benchmark run itself cost $0.0055 gross (3,534 requests), and all
+Phase 4 traffic, including dry runs and the two runs that were set aside, about $0.012
+gross ([BENCHMARK.md](BENCHMARK.md#cost-per-1000-predictions-gross-on-demand-list-prices)).
+ECR storage, about $0.02 per month, is not included in either figure.
 
 ECR storage ($0.10/GB-month for a 220 MB image) is the largest item. While the stacks
 exist, idle cost is ECR storage only: Lambda, the HTTP API and CloudWatch charge per use.
@@ -115,8 +120,11 @@ built image.
 * **Base-image CVEs:** ECR basic scanning reports 55 findings (24 high, 0 critical), all
   in Amazon Linux 2023 packages of the AWS Lambda Python 3.13 base image (glibc,
   krb5-libs, rpm, sqlite, openssl and others), none in NumPy or project code. The pinned
-  digest was still the newest AWS base image on 20 December 2026. Rebuild when AWS
-  publishes a patched base, then re-run the smoke test.
+  digest was still the newest AWS base image on 20 December 2026. All 55 have fixed
+  packages in the AL2023 repositories already (none await an upstream patch); the
+  analysis and a tested `microdnf upgrade` remediation are in
+  [BENCHMARK.md](BENCHMARK.md#ecr-image-vulnerability-findings). Not applied yet, so the
+  benchmarked image stays unchanged.
 * **No reserved concurrency** on this account (see §1). Throughput tests above 10
   concurrent executions would need a quota increase.
 * **No API access logs.** HTTP API access logging to CloudWatch can require an

@@ -1,0 +1,126 @@
+# AWS deployment: serverless inference
+
+**Status:** deployed to `us-east-2` and smoke-tested (20/20 checks). The benchmark itself
+has **not** been run. No benchmark results exist yet.
+
+Three ARM64 Lambda functions (512, 1,024 and 2,048 MB) run the same Phase 1 image
+behind an IAM-authenticated, throttled HTTP API. Everything is defined in two
+CloudFormation templates and deployed and removed with the AWS CLI only.
+
+## 1. Account model
+
+The account was created through the new AWS sign-up experience. It is an AWS Builder
+ID-managed **project account** on the Free plan:
+
+* **Sign-in:** `aws login --profile football-serverless` opens a browser and returns a
+  temporary session for the managed role `AccountFullAccessRole` (path `/managed/`,
+  `AdministratorAccess`). No IAM users or access keys exist or are needed. Sessions
+  refresh for up to 12 hours.
+* **Organization guardrails:** the account belongs to an AWS Organization whose service
+  control policies explicitly deny regional services (CloudFormation, ECR, Lambda, API
+  Gateway, execute-api) outside the project's region, **`us-east-2`**. Global services
+  such as IAM are allowed. The scripts refuse to run if the profile's region is anything
+  else.
+* **Free plan:** $120 in credits and an expiry date, plus an AWS-created $1/month
+  "zero-spend" budget. Free plan accounts are not charged; usage draws on the credits.
+  IAM Identity Center is not available, which is why the managed role, not Identity
+  Center, is the way in.
+* **New-account Lambda quota:** 10 concurrent executions for the whole account, all
+  unreserved. Lambda keeps an unreserved floor, so reserved concurrency per function is
+  impossible until AWS raises the quota. The 2,048 MB functions deployed without a
+  memory-quota problem.
+
+Verify all of this, read-only, with:
+
+```bash
+aws sts get-caller-identity --profile football-serverless
+aws lambda get-account-settings --profile football-serverless
+aws freetier get-account-plan-state --region us-east-1 --profile football-serverless
+```
+
+## 2. What is deployed
+
+| Stack | Resources |
+|---|---|
+| `football-serverless-ecr` ([infra/ecr.yaml](infra/ecr.yaml)) | ECR repository `football-inference`: immutable tags, scan on push, AES-256, lifecycle keeps 5 images, `EmptyOnDelete`. The repository policy lets only `lambda.amazonaws.com` pull, and only for this account's `football-inference-*` functions. |
+| `football-serverless-api` ([infra/api.yaml](infra/api.yaml)) | 3 functions `football-inference-{512,1024,2048}` (image by digest, arm64, 10 s timeout). One execution role that can only `CreateLogStream`/`PutLogEvents` on the three log groups. 3 log groups with 7-day retention. HTTP API with routes `POST /predict/{512,1024,2048}`, all `AWS_IAM`, no catch-all route. `$default` stage at 10 req/s, burst 20. Invoke permissions scoped to each function's own route. |
+
+Every resource is tagged `Project=football-serverless`.
+
+**Throttling detail:** HTTP API default route settings apply **per route**, so each
+memory size gets 10 req/s with a burst of 20. The account's 10-concurrent-execution
+Lambda quota is the overall ceiling.
+
+## 3. Deploy
+
+Prerequisites: `aws login --profile football-serverless`, Docker running, and
+`serverless/build/model.json` from `serverless/export_model.py`.
+
+```bash
+python3 serverless/cloud/estimate_cost.py              # live us-east-2 prices, pessimistic usage
+serverless/cloud/deploy.sh all                         # or step by step: ecr, image, api
+.venv/bin/python serverless/cloud/smoke_test_aws.py    # 16 signed/unsigned requests, compared with local inference
+```
+
+* **Image tag:** `deploy.sh image` tags the image with a hash of the exact build context
+  (`cloud/context_tag.py`). It skips the build when that tag is already in ECR, and it
+  pushes one single-platform manifest (`--provenance=false --sbom=false`), as Lambda
+  requires.
+* **Deploy by digest:** the API stack only accepts an image by digest (the template
+  rejects tags), so each function's `ResolvedImageUri` names exactly what was measured.
+* **Smoke-test pre-check:** before sending anything, the smoke test checks that the
+  deployed image's tag equals the local context tag. A match means the local-versus-AWS
+  comparison is like for like.
+
+## 4. Calling the API
+
+Requests are signed with SigV4 for service `execute-api` using the CLI session
+(`cloud/sigv4.py`, standard library only; credentials come from
+`aws configure export-credentials` and are never written to disk). Unsigned requests or
+requests with bad signatures get `403` from API Gateway and never reach Lambda.
+
+To let any other principal call the API, give it `execute-api:Invoke` on the stack
+output `InvokeResourcePattern`.
+
+## 5. Cost
+
+`cloud/estimate_cost.py` multiplies live AWS list prices by explicit, pessimistic usage.
+It assumes a 2 s billed cold start (the init phase is billed) and 50 ms warm calls; the
+measured warm calls take about 2–3 ms. On 20 December 2026 its gross estimates, before the
+free tier and credits, were:
+
+| Scope | Gross estimate | ×10 safety |
+|---|---:|---:|
+| Deploy + smoke tests | $0.05 | $0.51 |
+| Planned benchmark (≈24,700 invocations, ≈12,400 API requests) | $0.12 | $1.22 |
+
+ECR storage ($0.10/GB-month for a 220 MB image) is the largest item. While the stacks
+exist, idle cost is ECR storage only: Lambda, the HTTP API and CloudWatch charge per use.
+
+## 6. Cleanup
+
+```bash
+serverless/cloud/destroy.sh --yes
+```
+
+It deletes the API stack (functions, role, routes, stage, log groups), then the ECR stack
+(the repository and its images, via `EmptyOnDelete`). It then lists anything still tagged
+`Project=football-serverless`, any `/aws/lambda/football-inference*` log groups and the
+repository; all three should come back empty. Locally, `aws logout --profile
+football-serverless` removes the cached session, and `docker image rm` removes the
+built image.
+
+## 7. Known issues
+
+* **Base-image CVEs:** ECR basic scanning reports 55 findings (24 high, 0 critical), all
+  in Amazon Linux 2023 packages of the AWS Lambda Python 3.13 base image (glibc,
+  krb5-libs, rpm, sqlite, openssl and others), none in NumPy or project code. The pinned
+  digest was still the newest AWS base image on 20 December 2026. Rebuild when AWS
+  publishes a patched base, then re-run the smoke test.
+* **No reserved concurrency** on this account (see §1). Throughput tests above 10
+  concurrent executions would need a quota increase.
+* **No API access logs.** HTTP API access logging to CloudWatch can require an
+  account-level CloudWatch Logs resource policy, so it was left out. The Lambda `REPORT` lines and the handler's JSON
+  logs carry the timing data the benchmark needs.
+* **CI coverage:** CI lints and tests the Python helpers but does not run `cfn-lint` or
+  `shellcheck` on the templates and scripts.

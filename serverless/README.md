@@ -5,9 +5,11 @@ features as JSON and returns home-win, draw and away-win probabilities. It is th
 for a benchmark of cold-start latency, warm latency, throughput and cost per 1,000
 predictions at 512 MB, 1,024 MB and 2,048 MB.
 
-**Status: phase 1, local only.** The image builds and runs under the Lambda Runtime
-Interface Emulator. Nothing is deployed to AWS yet, and there are **no benchmark results
-yet**. Timings from the local emulator are not Lambda measurements.
+**Status:** deployed to AWS `us-east-2` as three ARM64 functions (512, 1,024 and 2,048 MB)
+behind an IAM-authenticated HTTP API, and smoke-tested against local inference. See
+[DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md). The benchmark itself has **not** been run, and
+there are **no benchmark results yet**. Timings from the local emulator are not Lambda
+measurements.
 
 This directory is separate from the data pipeline. It reads the pipeline's reports and
 artifacts but changes nothing in `src/`, the DAG or the database.
@@ -22,6 +24,9 @@ artifacts but changes nothing in `src/`, the DAG or the database.
 | `football_inference/handler.py` | Lambda entry point |
 | `Dockerfile`, `requirements.txt` | Lambda image (AWS Python 3.13 base + hash-pinned NumPy) |
 | `smoke_test.py` | Calls the running container through the emulator |
+| `infra/` | CloudFormation: ECR repository stack, Lambda + HTTP API stack |
+| `cloud/` | `deploy.sh`, `destroy.sh`, cost estimate, SigV4 signer, AWS smoke test |
+| `DEPLOYMENT_PLAN.md` | AWS account model, deployment, cost, cleanup, known issues |
 | `examples/request.json` | One real 2025/26 holdout match (Liverpool v Brentford, 24 May 2026) |
 | `tests/` | Unit tests, run by the root `pytest` |
 | `build/` | Exported model; generated, git-ignored |
@@ -154,4 +159,4 @@ fails the build, not the first cold start.
   the match history in PostgreSQL, which the Lambda does not have.
 * The exported file is a snapshot. Re-export and rebuild after the pipeline promotes a new
   run; `metadata.source_artifact_sha256` shows which artifact an image contains.
-* No AWS resources, IAM, API Gateway configuration or benchmark harness yet.
+* No benchmark harness yet; see [DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md) for deployment limitations.

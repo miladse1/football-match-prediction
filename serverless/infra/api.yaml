@@ -1,0 +1,242 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  football-serverless: three ARM64 Lambda functions (512, 1024, 2048 MB) running the same
+  inference image, behind an IAM-authenticated, throttled HTTP API. Deleting this stack
+  deletes every resource it created, including the log groups.
+
+Parameters:
+  ImageUri:
+    Type: String
+    Description: Image by digest, e.g. <account>.dkr.ecr.<region>.amazonaws.com/football-inference@sha256:<64 hex>
+    AllowedPattern: "^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$"
+    ConstraintDescription: must reference an ECR image by digest, never by a mutable tag
+  FunctionNamePrefix:
+    Type: String
+    Default: football-inference
+  ThrottleRateLimit:
+    Type: Number
+    Default: 10
+    Description: Steady-state requests per second allowed on each route
+  ThrottleBurstLimit:
+    Type: Number
+    Default: 20
+  LogRetentionDays:
+    Type: Number
+    Default: 7
+    AllowedValues: [1, 3, 5, 7, 14, 30]
+  TimeoutSeconds:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    MaxValue: 29
+
+Resources:
+  # ------------------------------------------------------------------ logs (created first, deleted with the stack)
+  LogGroup512:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${FunctionNamePrefix}-512"
+      RetentionInDays: !Ref LogRetentionDays
+      Tags: [{Key: Project, Value: football-serverless}]
+  LogGroup1024:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${FunctionNamePrefix}-1024"
+      RetentionInDays: !Ref LogRetentionDays
+      Tags: [{Key: Project, Value: football-serverless}]
+  LogGroup2048:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${FunctionNamePrefix}-2048"
+      RetentionInDays: !Ref LogRetentionDays
+      Tags: [{Key: Project, Value: football-serverless}]
+
+  # ------------------------------------------------------------------ execution role: write to its own log groups, nothing else
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Path: /football-serverless/
+      Description: football-serverless inference functions; CloudWatch Logs writes to their own log groups only
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  - !GetAtt LogGroup512.Arn
+                  - !GetAtt LogGroup1024.Arn
+                  - !GetAtt LogGroup2048.Arn
+      Tags: [{Key: Project, Value: football-serverless}]
+
+  # ------------------------------------------------------------------ functions: identical except memory
+  Function512:
+    Type: AWS::Lambda::Function
+    DependsOn: LogGroup512
+    Properties:
+      FunctionName: !Sub "${FunctionNamePrefix}-512"
+      Description: Match-outcome inference, 512 MB
+      PackageType: Image
+      Code: {ImageUri: !Ref ImageUri}
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: !Ref TimeoutSeconds
+      Role: !GetAtt ExecutionRole.Arn
+      Tags: [{Key: Project, Value: football-serverless}, {Key: MemoryMB, Value: "512"}]
+  Function1024:
+    Type: AWS::Lambda::Function
+    DependsOn: LogGroup1024
+    Properties:
+      FunctionName: !Sub "${FunctionNamePrefix}-1024"
+      Description: Match-outcome inference, 1024 MB
+      PackageType: Image
+      Code: {ImageUri: !Ref ImageUri}
+      Architectures: [arm64]
+      MemorySize: 1024
+      Timeout: !Ref TimeoutSeconds
+      Role: !GetAtt ExecutionRole.Arn
+      Tags: [{Key: Project, Value: football-serverless}, {Key: MemoryMB, Value: "1024"}]
+  Function2048:
+    Type: AWS::Lambda::Function
+    DependsOn: LogGroup2048
+    Properties:
+      FunctionName: !Sub "${FunctionNamePrefix}-2048"
+      Description: Match-outcome inference, 2048 MB
+      PackageType: Image
+      Code: {ImageUri: !Ref ImageUri}
+      Architectures: [arm64]
+      MemorySize: 2048
+      Timeout: !Ref TimeoutSeconds
+      Role: !GetAtt ExecutionRole.Arn
+      Tags: [{Key: Project, Value: football-serverless}, {Key: MemoryMB, Value: "2048"}]
+
+  # ------------------------------------------------------------------ HTTP API: IAM auth on every route, no catch-all route
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Ref FunctionNamePrefix
+      Description: IAM-authenticated inference endpoints for the football-serverless benchmark
+      ProtocolType: HTTP
+      Tags: {Project: football-serverless}
+
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: !Ref ThrottleRateLimit
+        ThrottlingBurstLimit: !Ref ThrottleBurstLimit
+        DetailedMetricsEnabled: false
+      Tags: {Project: football-serverless}
+
+  Integration512:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Function512.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 15000
+  Integration1024:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Function1024.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 15000
+  Integration2048:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Function2048.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 15000
+
+  Route512:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: POST /predict/512
+      AuthorizationType: AWS_IAM
+      Target: !Sub "integrations/${Integration512}"
+  Route1024:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: POST /predict/1024
+      AuthorizationType: AWS_IAM
+      Target: !Sub "integrations/${Integration1024}"
+  Route2048:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: POST /predict/2048
+      AuthorizationType: AWS_IAM
+      Target: !Sub "integrations/${Integration2048}"
+
+  # API Gateway may invoke each function only through its own route.
+  InvokePermission512:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function512
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/POST/predict/512"
+  InvokePermission1024:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function1024
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/POST/predict/1024"
+  InvokePermission2048:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function2048
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/POST/predict/2048"
+
+Outputs:
+  ApiEndpoint:
+    Value: !GetAtt HttpApi.ApiEndpoint
+  ApiId:
+    Value: !Ref HttpApi
+  InvokeResourcePattern:
+    Description: Resource for an execute-api:Invoke policy that allows calling the three routes
+    Value: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/$default/POST/predict/*"
+  Function512:
+    Value: !Ref Function512
+  Function1024:
+    Value: !Ref Function1024
+  Function2048:
+    Value: !Ref Function2048
+  ExecutionRoleArn:
+    Value: !GetAtt ExecutionRole.Arn
+  ImageUri:
+    Value: !Ref ImageUri

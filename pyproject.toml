@@ -31,7 +31,9 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "serverless/tests"]
+# serverless/ holds the standalone Lambda package (football_inference) and its exporter.
+pythonpath = ["serverless"]
 
 [tool.ruff]
 target-version = "py311"
@@ -48,5 +50,6 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S108"]
+"serverless/tests/**" = ["S101", "S603"]  # asserts; subprocess runs sys.executable with fixed arguments
 "src/football_pipeline/spark_features.py" = ["S108"]  # Spark scratch dir inside the container
 "src/football_pipeline/competitions.py" = ["S105"]    # ALL_TOKEN is the literal "all", not a password

@@ -1,0 +1,7 @@
+# Export-time extras, installed next to the project (pip install -e . -r serverless/requirements-export.txt).
+# Never installed in the Lambda image.
+#
+# The production joblib artifacts are pickled inside the Airflow image. Airflow imports
+# dill, which extends Python's pickler, so those pickles reference dill and cannot be
+# loaded without it. The exported JSON has no such dependency.
+dill>=0.3.8

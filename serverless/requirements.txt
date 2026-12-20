@@ -1,0 +1,6 @@
+# Lambda image runtime dependencies. Installed with --require-hashes.
+# NumPy matches the version the exporter and the equivalence tests ran with.
+# Hashes: the CPython 3.13 manylinux_2_28 wheels for arm64 and x86_64 (PyPI).
+numpy==2.5.3 \
+    --hash=sha256:c76d5dde9f445058f83d0c02af00557a4db91de9a9a57c0df87d1535001d654b \
+    --hash=sha256:a5fa86b80fd24bcd1aff83ad23be44ea323de3f787be8f8b15d4a65621e25321

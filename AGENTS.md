@@ -24,5 +24,5 @@ This repository is **public**. Everything committed is visible to anyone.
 scripts/setup-dev-security.sh        # once per clone: enables the Git hooks
 scripts/security-check.sh            # full check before pushing
 .venv/bin/python -m pytest -q        # unit tests (RUN_SPARK_TESTS=1 / RUN_DB_TESTS=1 for the rest)
-ruff check src tests airflow
+ruff check src tests airflow serverless
 ```

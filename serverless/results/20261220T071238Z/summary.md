@@ -46,8 +46,8 @@ Prices (AWS Price List API, first non-zero on-demand tier, fetched 2026-12-20T07
 
 | Memory | Mean billed (ms, warm) | Lambda compute / 1,000 | Lambda requests / 1,000 | API Gateway / 1,000 | Total / 1,000 | CloudWatch Logs ingest / 1,000 (separate) | Compute per cold start |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 512 MB | 2.32 | $0.000015 | $0.000200 | $0.001000 | $0.001215 | $0.000201 | $0.000002 |
-| 1024 MB | 2.75 | $0.000037 | $0.000200 | $0.001000 | $0.001237 | $0.000201 | $0.000004 |
+| 512 MB | 2.31 | $0.000015 | $0.000200 | $0.001000 | $0.001215 | $0.000201 | $0.000002 |
+| 1024 MB | 2.74 | $0.000037 | $0.000200 | $0.001000 | $0.001237 | $0.000201 | $0.000004 |
 | 2048 MB | 2.44 | $0.000065 | $0.000200 | $0.001000 | $0.001265 | $0.000201 | $0.000007 |
 
 ECR storage for the 220.2 MB image: $0.020510 per month. CloudWatch Logs storage for this run's log bytes, kept a full month: $0.000043 per month.

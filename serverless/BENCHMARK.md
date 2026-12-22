@@ -286,6 +286,15 @@ HTTP API request price). The report lists separately:
 
 ## Raw data and reproduction
 
+`report.py` is deterministic: run on the saved `raw/*.jsonl` and `metadata.json`, it
+reproduces `summary.json`, `summary.md` and the charts byte for byte. This was checked
+before publishing. The run's `metadata.json` records the harness as commit `1a6da742dce2`
+with uncommitted changes, because the harness was not yet committed when it ran. Those
+changes were committed in `b6c5a1e`. Afterwards, one reporting fix was made: the cost
+table now uses the same 250 measured warm requests as the latency table, and before it
+also counted the discarded warm-ups. Mean billed durations changed by 0.01 ms and the
+dollar figures did not change.
+
 `results/<run id>/` holds:
 
 | File | Content |
@@ -380,17 +389,36 @@ Per-finding detail (CVE, severity, CVSS, installed and fixed version, advisory):
 | rpm, rpm-libs 4.16.1.3-29.amzn2023.0.9 | 2 high each | 4.16.1.3-29.amzn2023.0.10 | ALAS2023-2026-3430 (2026-11-12) |
 | sqlite-libs 3.40.0-1.amzn2023.0.8 | 6 medium, 1 high, 1 low | 3.40.0-1.amzn2023.0.9 / .0.10 | ALAS2023-2026-3452 (2026-11-12), ALAS2023-2026-3573 (2026-12-04) |
 
-**Remediation, not applied here.** Changing the image would invalidate the comparison
-with the benchmarked digest, so the fix was left for after the benchmark. A local test
-image built `FROM` the deployed image with
+**Remediation, applied after the benchmark to a separate image.** Patching before the
+measurements would have changed the image under test, so the fix came afterwards. The
+benchmark results above remain measurements of the **original, unpatched** image:
+`sha256:4bd901129fbd0ee0131dd72358c1130c8911fcf9baa3a27ab5d322fef3ce8c41`, tag
+`ctx-9e4ba2ed7b04`.
+
+`serverless/Dockerfile` now upgrades the affected packages from the AL2023 repositories,
+directly after the pinned base image:
 
 ```dockerfile
-RUN microdnf -y --releasever=latest upgrade glibc glibc-common glibc-langpack-en glibc-minimal-langpack \
-      gpgme krb5-libs libyaml libzstd openssl-fips-provider-latest openssl-snapsafe-libs rpm rpm-libs sqlite-libs \
- && microdnf clean all
+RUN microdnf -y --releasever=latest upgrade \
+        glibc glibc-common glibc-langpack-en glibc-minimal-langpack gpgme krb5-libs libyaml libzstd \
+        openssl-fips-provider-latest openssl-snapsafe-libs rpm rpm-libs sqlite-libs \
+    && microdnf clean all
 ```
 
-installed every fixed version, and the model's start-up self-check still passed. The
-alternatives are to add that step to `serverless/Dockerfile`, or to wait for AWS to
-publish a rebuilt base image and bump the pinned digest. Either way, rebuild, redeploy,
-re-run the smoke test and re-scan.
+The patched image (tag `ctx-64d26cd9304b`, digest `sha256:086dfb452c2f…`) was validated on
+20 December 2026 as follows:
+
+| Check | Result |
+|---|---|
+| Build-time model self-check | passed |
+| Upgraded packages | all 13 at or above the fixed versions in the table |
+| Local smoke test through the Lambda Runtime Interface Emulator (`smoke_test.py`) | 9/9 checks; probabilities bit-identical to the benchmarked image |
+| ECR basic scan on push | **0 findings** (the benchmarked image: 55, the same day) |
+| Cloud smoke test after deploying it to all three functions (`cloud/smoke_test_aws.py`) | 20/20 checks; max difference from local inference 5.6e-17; IAM access control unchanged |
+
+Scan record: [results/ecr-scan-patched-20261220.json](results/ecr-scan-patched-20261220.json).
+
+The patched image was **not benchmarked**. Its compressed size in ECR (232.0 MB, against 220.2 MB) and the
+upgraded system libraries could change cold-start time slightly, so the numbers above
+should not be quoted for it. Once AWS publishes a Lambda base image that already contains
+these fixes, bump the pinned digest and remove the upgrade step.

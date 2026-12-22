@@ -6,8 +6,10 @@ for a benchmark of cold-start latency, warm latency, throughput and cost per 1,0
 predictions at 512 MB, 1,024 MB and 2,048 MB.
 
 **Status:** deployed to AWS `us-east-2` as three ARM64 functions (512, 1,024 and 2,048 MB)
-behind an IAM-authenticated HTTP API, smoke-tested against local inference, and
-benchmarked. See [DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md) for the deployment and
+behind an IAM-authenticated HTTP API, smoke-tested against local inference and
+benchmarked, then deleted on 20 December 2026 (`cloud/deploy.sh all` recreates it). The
+image now includes a security-patch layer added after the benchmark (see the Dockerfile
+and BENCHMARK.md). See [DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md) for the deployment and
 [BENCHMARK.md](BENCHMARK.md) for the benchmark's method, results and limitations.
 Timings from the local emulator are not Lambda measurements.
 

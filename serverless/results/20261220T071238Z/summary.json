@@ -946,12 +946,12 @@
   "per_memory": {
    "512": {
     "warm_per_1000": {
-     "n": 257,
-     "mean_billed_ms": 2.315175097276265,
-     "lambda_compute": 1.5434577821011675e-05,
+     "n": 250,
+     "mean_billed_ms": 2.312,
+     "lambda_compute": 1.5413410399999998e-05,
      "lambda_requests": 0.00019999999999999998,
      "api_gateway": 0.001,
-     "total": 0.0012154345778210116
+     "total": 0.0012154134104
     },
     "cold_invocation_compute": 1.7630088149999998e-06,
     "cold_mean_billed_ms": 264.45,
@@ -960,12 +960,12 @@
    },
    "1024": {
     "warm_per_1000": {
-     "n": 257,
-     "mean_billed_ms": 2.747081712062257,
-     "lambda_compute": 3.66279392996109e-05,
+     "n": 250,
+     "mean_billed_ms": 2.74,
+     "lambda_compute": 3.6533516e-05,
      "lambda_requests": 0.00019999999999999998,
      "api_gateway": 0.001,
-     "total": 0.0012366279392996109
+     "total": 0.001236533516
     },
     "cold_invocation_compute": 3.58068457e-06,
     "cold_mean_billed_ms": 268.55,
@@ -974,12 +974,12 @@
    },
    "2048": {
     "warm_per_1000": {
-     "n": 256,
-     "mean_billed_ms": 2.4375,
-     "lambda_compute": 6.5000325e-05,
+     "n": 250,
+     "mean_billed_ms": 2.436,
+     "lambda_compute": 6.49603248e-05,
      "lambda_requests": 0.00019999999999999998,
      "api_gateway": 0.001,
-     "total": 0.001265000325
+     "total": 0.0012649603248000001
     },
     "cold_invocation_compute": 7.061368640000001e-06,
     "cold_mean_billed_ms": 264.8,

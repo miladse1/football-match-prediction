@@ -1,0 +1,34 @@
+{
+ "description": "ECR basic scan of the security-patched image. It is NOT the benchmarked image: the benchmark results in 20261220T071238Z were measured with sha256:4bd901129fbd0ee0131dd72358c1130c8911fcf9baa3a27ab5d322fef3ce8c41 (ctx-9e4ba2ed7b04), whose 55 findings are in ecr-scan-20261220.json.",
+ "image": {
+  "tag": "ctx-64d26cd9304b",
+  "digest": "sha256:086dfb452c2fcc9341291ac17aab541de2cf046d0ff8231a015672dc19495a51",
+  "size_bytes": 231958432,
+  "base": "public.ecr.aws/lambda/python:3.13@sha256:52dd585ea7dcaf2f13d7fc3c8413472c9afac1747dd56177e37bdaa94852c23a (unchanged)",
+  "patch": "Dockerfile RUN microdnf -y --releasever=latest upgrade <13 packages>"
+ },
+ "scan": {
+  "type": "ECR basic scanning (scan on push)",
+  "status": "COMPLETE",
+  "completed_at": "2026-12-20T06:29:51-05:00",
+  "vulnerability_source_updated_at": "2026-12-20T06:29:51-05:00",
+  "finding_severity_counts": {},
+  "findings": 0
+ },
+ "benchmarked_image_findings_same_day": 55,
+ "upgraded_packages": [
+  "glibc-2.34-231.amzn2023.0.8.aarch64",
+  "glibc-common-2.34-231.amzn2023.0.8.aarch64",
+  "glibc-langpack-en-2.34-231.amzn2023.0.8.aarch64",
+  "glibc-minimal-langpack-2.34-231.amzn2023.0.8.aarch64",
+  "gpgme-1.23.2-183.amzn2023.aarch64",
+  "krb5-libs-1.21.3-8.amzn2023.0.3.aarch64",
+  "libyaml-0.2.5-5.amzn2023.0.3.aarch64",
+  "libzstd-1.5.7-2.amzn2023.0.1.aarch64",
+  "openssl-fips-provider-latest-3.5.8-1.amzn2023.0.5.aarch64",
+  "openssl-snapsafe-libs-3.5.8-1.amzn2023.0.5.aarch64",
+  "rpm-4.16.1.3-29.amzn2023.0.10.aarch64",
+  "rpm-libs-4.16.1.3-29.amzn2023.0.10.aarch64",
+  "sqlite-libs-3.40.0-1.amzn2023.0.10.aarch64"
+ ]
+}

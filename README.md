@@ -57,7 +57,7 @@ Design notes: [docs/architecture.md](docs/architecture.md)
 
 ## Tech stack
 
-Python, PostgreSQL, Apache Airflow 2.10, PySpark 3.5, pandas, scikit-learn, XGBoost, FastAPI, Docker Compose.
+Python, PostgreSQL, Apache Airflow 2.10, PySpark 3.5, pandas, scikit-learn, XGBoost, FastAPI, Docker Compose. Serverless inference: AWS Lambda (ARM64 container images), API Gateway HTTP API with IAM auth, ECR, CloudWatch, CloudFormation.
 
 ## Data sources
 
@@ -260,11 +260,101 @@ Stop services: `docker compose stop`. Start the dashboard later with `docker com
 
 ## Serverless inference (AWS Lambda)
 
-The Premier League model is also exported to a NumPy-only container image and served by
-three ARM64 Lambda functions (512, 1,024 and 2,048 MB) behind an IAM-authenticated HTTP
-API. A reproducible benchmark compares their cold starts, warm latency, throughput and
-cost per 1,000 predictions. See [serverless/README.md](serverless/README.md) and
-[serverless/BENCHMARK.md](serverless/BENCHMARK.md).
+The Premier League model was also deployed as a serverless inference API on AWS, and a
+controlled benchmark compared three Lambda memory sizes. The model (logistic regression,
+25 features) is exported to a JSON file and scored with NumPy alone, so the container image
+needs no scikit-learn, and its predictions match the original pipeline to within 1e-12.
+
+```mermaid
+flowchart LR
+    subgraph Local["Local project"]
+        direction TB
+        PG[("PostgreSQL<br/>model registry")] --> EX["export_model.py<br/>model.json (NumPy-only)"]
+        EX --> IMG["Container image<br/>Lambda Python 3.13 + NumPy"]
+        BENCH["bench/run.py<br/>SigV4-signed client"]
+    end
+    subgraph AWS["AWS us-east-2, defined in CloudFormation"]
+        ECR[("ECR<br/>immutable tags, scan on push")]
+        API["HTTP API<br/>IAM auth, 10 req/s per route"]
+        subgraph FN["Lambda, ARM64, same image digest"]
+            direction TB
+            L512["512 MB"]
+            L1024["1,024 MB"]
+            L2048["2,048 MB"]
+        end
+        CW[("CloudWatch Logs<br/>REPORT lines + handler JSON")]
+    end
+    IMG -->|push by digest| ECR
+    ECR -.->|image| FN
+    BENCH -->|"POST /predict/512, 1024 or 2048"| API
+    API --> FN
+    FN --> CW
+    CW -.->|"joined by request id"| BENCH
+```
+
+All three functions run the same image digest on ARM64 and differ only in memory size.
+The benchmark client checks every prediction against local inference and joins every
+request to its CloudWatch `REPORT` line, so each sample is verified as warm or cold from
+Lambda's own logs.
+
+**Benchmark results** (run `20261220T071238Z`; 250 warm, 20 cold and 900 throughput
+requests per configuration; every sample verified, no errors or throttles):
+
+| Memory | Warm e2e p50 / p95 / p99 | Lambda duration p50 | Cold-start init p50 / p95 | Throughput at 8 req/s offered | Memory used | Cost per 1,000 predictions |
+|---:|---|---:|---|---:|---:|---:|
+| 512 MB | 45.3 / 58.7 / 64.1 ms | 1.93 ms | 255 / 312 ms | 8.00 req/s, 0 failed | 11.3% | $0.001215 |
+| 1,024 MB | 45.1 / 58.6 / 65.3 ms | 2.07 ms | 262 / 340 ms | 8.00 req/s, 0 failed | 5.9% | $0.001237 |
+| 2,048 MB | 44.9 / 58.4 / 66.8 ms | 1.93 ms | 263 / 348 ms | 8.00 req/s, 0 failed | 2.9% | $0.001265 |
+
+End-to-end (e2e) latency is measured at the client over a kept-alive HTTPS connection.
+Costs are gross on-demand list prices: Lambda compute, Lambda requests and HTTP API
+requests, with ECR and CloudWatch reported separately in the benchmark write-up.
+
+* **For this model, memory size made no measurable difference to latency.** Lambda
+  executes a request in about 2 ms and inference takes about 0.1 ms. About 43 ms of the
+  45 ms median is outside the function: the network path, API Gateway and Lambda's
+  invoke path.
+* **512 MB was the cheapest configuration.** The HTTP API request price is about 80% of
+  the cost per prediction. 2,048 MB cost 4% more per prediction with no latency benefit.
+* **Cold starts added about 0.4 s end to end.** Init durations were about 255–263 ms
+  (median) at every size. These were cold starts forced by a configuration change; the
+  first invocations after a fresh deployment were slower (single observations up to
+  1.8 s).
+* **Every offered load (2, 5 and 8 requests/s) was served in full** by one execution
+  environment per function. These are controlled tests below the API throttle and the
+  account's concurrency limit of 10, not a measure of maximum Lambda throughput.
+
+These conclusions hold for this small model and this workload, measured from one client.
+They were not tested on other models: one where compute dominates may show a different
+memory and latency trade-off. The whole experiment, including dry runs, cost about $0.012
+gross at list prices, on an AWS Free plan account, whose usage draws on its credits
+instead of being charged.
+
+<p>
+  <img src="serverless/results/20261220T071238Z/charts/warm_e2e_latency.svg" alt="ECDF of warm end-to-end latency for 512, 1,024 and 2,048 MB: the three curves overlap, with medians near 45 ms" width="49%">
+  <img src="serverless/results/20261220T071238Z/charts/cold_init_duration.svg" alt="Cold-start Init Duration per sample for 512, 1,024 and 2,048 MB, medians 255, 262 and 263 ms" width="49%">
+</p>
+<p>
+  <img src="serverless/results/20261220T071238Z/charts/throughput.svg" alt="Achieved throughput equals offered load at 2, 5 and 8 requests per second for all three memory sizes" width="49%">
+  <img src="serverless/results/20261220T071238Z/charts/cost_per_1000.svg" alt="Cost per 1,000 predictions by component: API Gateway requests dominate at every memory size" width="49%">
+</p>
+
+**Security.** The API accepts only SigV4-signed requests from IAM principals, and each
+route is throttled. ECR scanning of the benchmarked image found 55 CVEs in the Amazon
+Linux 2023 packages of AWS's Lambda base image, all with published fixes. The Dockerfile
+now upgrades those packages. The patched image scanned with 0 findings and passed the
+same 20-check cloud smoke test, but it was not benchmarked: the results above belong to
+the original image digest, `sha256:4bd90112…`.
+
+**Status.** The AWS resources were deleted after the benchmark (`serverless/cloud/destroy.sh`)
+and can be recreated with `serverless/cloud/deploy.sh all`.
+
+| Document | Content |
+|---|---|
+| [serverless/README.md](serverless/README.md) | Model export, container image, API contract, local testing |
+| [serverless/DEPLOYMENT_PLAN.md](serverless/DEPLOYMENT_PLAN.md) | AWS architecture, IAM, throttling, cost estimate, deploy and teardown |
+| [serverless/BENCHMARK.md](serverless/BENCHMARK.md) | Method, full results, limitations, vulnerability findings |
+| [serverless/results/](serverless/results/) | Sanitised raw data (JSONL), summaries, charts and scan records |
 
 ## Limitations
 
@@ -274,6 +364,7 @@ cost per 1,000 predictions. See [serverless/README.md](serverless/README.md) and
 - Premier League draw probabilities are slightly too low on average (~3 pp on pooled OOS)
 - Live 2026/27 accuracy is a small sample until more matches finish
 - Local-only; not a public betting product
+- The serverless benchmark covers one small model, measured from one client in one run; it is not a general Lambda sizing guide (see [serverless/BENCHMARK.md](serverless/BENCHMARK.md#limitations))
 
 ## Future work
 

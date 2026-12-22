@@ -1,7 +1,10 @@
 # AWS deployment: serverless inference
 
 **Status:** deployed to `us-east-2`, smoke-tested (20/20 checks) and benchmarked on
-20 December 2026. Results and method: [BENCHMARK.md](BENCHMARK.md).
+20 December 2026 (results and method: [BENCHMARK.md](BENCHMARK.md)). A security-patched
+image then passed the same smoke test. All AWS resources were deleted the same day with
+`cloud/destroy.sh`, and the removal was verified (§6). `cloud/deploy.sh all` recreates
+the deployment.
 
 Three ARM64 Lambda functions (512, 1,024 and 2,048 MB) run the same Phase 1 image
 behind an IAM-authenticated, throttled HTTP API. Everything is defined in two
@@ -115,6 +118,14 @@ repository; all three should come back empty. Locally, `aws logout --profile
 football-serverless` removes the cached session, and `docker image rm` removes the
 built image.
 
+**Done on 20 December 2026.** `destroy.sh` deleted both stacks, and its verification
+lists came back empty. Separate queries then confirmed that none of these exist any more:
+the three `football-inference-*` functions, the HTTP API, the `football-inference` ECR
+repository, the execution role and every role under the `/football-serverless/` IAM
+path, the `/aws/lambda/football-inference*` log groups, and both stacks. No other
+resource in the account was changed. The benchmarked image is kept in the local Docker
+store as tag `ctx-9e4ba2ed7b04`; its digest is recorded in the run's `metadata.json`.
+
 ## 7. Known issues
 
 * **Base-image CVEs:** ECR basic scanning reports 55 findings (24 high, 0 critical), all
@@ -122,9 +133,10 @@ built image.
   krb5-libs, rpm, sqlite, openssl and others), none in NumPy or project code. The pinned
   digest was still the newest AWS base image on 20 December 2026. All 55 have fixed
   packages in the AL2023 repositories already (none await an upstream patch); the
-  analysis and a tested `microdnf upgrade` remediation are in
-  [BENCHMARK.md](BENCHMARK.md#ecr-image-vulnerability-findings). Not applied yet, so the
-  benchmarked image stays unchanged.
+  analysis is in [BENCHMARK.md](BENCHMARK.md#ecr-image-vulnerability-findings). **Resolved
+  after the benchmark:** the Dockerfile now upgrades the 13 affected packages; the patched
+  image scanned with 0 findings and passed the 20-check cloud smoke test. It was not
+  benchmarked; the benchmark results belong to the unpatched digest `sha256:4bd90112…`.
 * **No reserved concurrency** on this account (see §1). Throughput tests above 10
   concurrent executions would need a quota increase.
 * **No API access logs.** HTTP API access logging to CloudWatch can require an

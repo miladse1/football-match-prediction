@@ -121,7 +121,8 @@ def costs(warm_rows: list[dict], cold_rows: list[dict], all_rows: list[dict], me
     price = metadata["prices"]["usd"]
     per_memory = {}
     for memory in MEMORY_SIZES:
-        warm_billed = [r["billed_ms"] for r in warm_rows if r["memory_mb"] == memory and r["class"] == logs.WARM]
+        # The same sample as the warm latency table: measured requests only, not the discarded warm-ups.
+        warm_billed = [r["billed_ms"] for r in warm_rows if r["memory_mb"] == memory and r.get("phase") == "warm" and r["class"] == logs.WARM]
         cold_billed = [r["billed_ms"] for r in cold_rows if r["memory_mb"] == memory and r["class"] == logs.COLD]
         reached = [r for r in all_rows if r["memory_mb"] == memory and r.get("billed_ms") is not None]
         volume = metadata["cloudwatch_logs"][str(memory)]

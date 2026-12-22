@@ -451,6 +451,21 @@ def test_warm_summary_excludes_warmups_and_counts_failures():
     assert summary["memory_utilization"]["max"] == round(57 / 512, 4)
 
 
+def test_cost_uses_the_same_warm_sample_as_the_latency_table():
+    rows = synthetic_rows()
+    for r in rows:
+        if r["phase"] == "warmup":
+            r["billed_ms"] = 900.0  # a warm-up must not move the per-1,000 cost
+    metadata = {
+        "prices": {"usd": {"lambda_gb_s": 0.0000133334, "lambda_req": 0.0000002, "http_api_req": 0.000001,
+                           "ecr_storage": 0.10, "logs_ingest": 0.50, "logs_storage": 0.03, "data_out": 0.09}},
+        "cloudwatch_logs": {str(m): {"message_bytes_in_run_window": 1000, "log_group_stored_bytes": 0} for m in (512, 1024, 2048)},
+        "image": {"size_bytes": 220_000_000},
+    }
+    result = analysis.costs(rows, [], rows, metadata)["per_memory"][512]["warm_per_1000"]
+    assert result["n"] == 120 and result["mean_billed_ms"] == 3.0
+
+
 def test_throughput_summary_separates_offered_achieved_and_failures():
     rows = []
     for i in range(10):

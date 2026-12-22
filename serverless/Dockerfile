@@ -14,6 +14,16 @@
 # up AWS patches, and re-run the benchmarks when you do.
 FROM public.ecr.aws/lambda/python:3.13@sha256:52dd585ea7dcaf2f13d7fc3c8413472c9afac1747dd56177e37bdaa94852c23a
 
+# Security patch layer. ECR scanning of the benchmarked image (built without this step,
+# digest sha256:4bd901129fbd…) found 55 CVEs in Amazon Linux 2023 packages of the base
+# image, all with fixes already published in the AL2023 repositories (BENCHMARK.md,
+# "ECR image vulnerability findings"). Until AWS rebuilds the base image, upgrade exactly
+# those packages here. Drop this step once the pinned base digest already contains them.
+RUN microdnf -y --releasever=latest upgrade \
+        glibc glibc-common glibc-langpack-en glibc-minimal-langpack gpgme krb5-libs libyaml libzstd \
+        openssl-fips-provider-latest openssl-snapsafe-libs rpm rpm-libs sqlite-libs \
+    && microdnf clean all
+
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: \
         -r /tmp/requirements.txt --target "${LAMBDA_TASK_ROOT}" \

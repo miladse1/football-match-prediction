@@ -4,7 +4,7 @@
 
 End-to-end data pipeline and models that estimate **Home / Draw / Away** probabilities for the Premier League, La Liga, Bundesliga, Serie A, and Ligue 1, then serve them in a local dashboard with season forecasts.
 
-Built with **Apache Airflow, PySpark, PostgreSQL, scikit-learn, XGBoost, and FastAPI**. Each league gets its own walk-forward model selection and an untouched holdout season. Pre-match probabilities are frozen once a result arrives.
+Built with **Apache Airflow, PySpark, PostgreSQL, scikit-learn, XGBoost, and FastAPI**, with a [Databricks lakehouse version](#databricks-lakehouse-version) of the data pipeline and a benchmarked [AWS Lambda inference API](#serverless-inference-aws-lambda). Each league gets its own walk-forward model selection and an untouched holdout season. Pre-match probabilities are frozen once a result arrives.
 
 ![MatchLab dashboard overview: live 2026/27 Premier League probabilities, next fixtures and title race](docs/images/dashboard-overview.png)
 
@@ -57,7 +57,7 @@ Design notes: [docs/architecture.md](docs/architecture.md)
 
 ## Tech stack
 
-Python, PostgreSQL, Apache Airflow 2.10, PySpark 3.5, pandas, scikit-learn, XGBoost, FastAPI, Docker Compose.
+Python, PostgreSQL, Apache Airflow 2.10, PySpark 3.5, pandas, scikit-learn, XGBoost, FastAPI, Docker Compose. Cloud: Databricks (Delta Lake, Unity Catalog, Jobs) and AWS (Lambda, API Gateway, ECR, CloudFormation).
 
 ## Data sources
 
@@ -273,6 +273,37 @@ The Premier League model is also exported for NumPy-only inference and served by
 - **Secured and patched.** Only SigV4-signed requests are accepted. Base-image CVEs found by ECR scanning are patched in the Dockerfile, and the patched image rescanned with no findings.
 
 The AWS deployment was removed after the benchmark; `serverless/cloud/deploy.sh all` recreates it. Details: [serverless/README.md](serverless/README.md) (model export and API), [serverless/BENCHMARK.md](serverless/BENCHMARK.md) (method, full results, charts, limitations), [serverless/DEPLOYMENT_PLAN.md](serverless/DEPLOYMENT_PLAN.md) (AWS setup, cost and teardown).
+
+## Databricks lakehouse version
+
+A small Databricks version of the data and feature stages, separate from the Airflow/PostgreSQL pipeline. It reuses the same cleaning (`normalize.py`) and PySpark feature code (`spark_features.py`).
+
+```text
+Unity Catalog Volume (45 season CSVs, five leagues)
+  → bronze_matches        source values plus file and load time
+  → silver_matches        typed, canonical club names, quality checks
+  → gold_match_features   form, head-to-head and Elo per match
+```
+
+![Databricks job run: bronze, silver and gold tasks all succeeded on serverless compute](docs/images/databricks-job-run.png)
+
+- **Delta tables in Unity Catalog** (`workspace.matchlab`), built by a three-task Databricks Job on serverless compute.
+- **Quality checks stop the job.** Silver fails on unparseable rows, duplicates, rows in the wrong league's file, or a finished season with the wrong number of matches. Gold fails on missing rows or out-of-range Elo.
+- **Checked against the main pipeline.** The run of 23 December 2026 wrote 14,990 matches to each table. All 13,786 rows in the main pipeline's exported training tables had matching Gold features.
+- **Defined as code.** [`databricks/databricks.yml`](databricks/databricks.yml) is a Databricks bundle that creates the schema, Volume and Job.
+
+![Unity Catalog: the matchlab schema with three tables and the raw Volume, showing sample rows of gold_match_features](docs/images/databricks-unity-catalog.png)
+
+This version covers played matches only; training and predictions stay in the main pipeline. Elo runs on the driver because each rating depends on the previous match.
+
+To run it on [Databricks Free Edition](https://www.databricks.com/learn/free-edition), with the Databricks CLI logged in and the season CSVs in `data/raw/`:
+
+```bash
+cd databricks
+databricks bundle deploy
+for f in ../data/raw/*.csv; do databricks fs cp "$f" dbfs:/Volumes/workspace/matchlab/raw/ --overwrite; done
+databricks bundle run matchlab_medallion
+```
 
 ## Limitations
 

@@ -294,6 +294,23 @@ Unity Catalog Volume (45 season CSVs, five leagues)
 
 ![Unity Catalog: the matchlab schema with three tables and the raw Volume, showing sample rows of gold_match_features](docs/images/databricks-unity-catalog.png)
 
+### Exploratory data profile
+
+[`databricks/04_data_profile.py`](databricks/04_data_profile.py) is a read-only PySpark notebook that profiles the Silver and Gold tables, overall and per league. It is run by hand: it writes no tables, is not a task in the `matchlab_medallion` job, and leaves both pipelines unchanged.
+
+It covers missing values, duplicates, numeric ranges and summary statistics, match outcomes and goals per match. The run of 24 December 2026 on Free Edition serverless compute profiled 14,990 matches in each table and produced seven result tables:
+
+- **No duplicates** in either table, by full row, match key, or home team and date.
+- **Kickoff time is 12.2% missing in Silver**, all of it from 2018/19, whose source files have no time column.
+- **Gaps in Gold are expected.** Head-to-head features are 13.4% missing and recent-form features about 1% or less, because a pairing or club has no earlier matches yet.
+- **Leagues differ.** The Bundesliga averages the most goals per match (3.18) and La Liga the fewest (2.59); draws range from 23.4% (Premier League) to 27.0% (La Liga).
+
+| Missing values | Results and goals by league |
+|---|---|
+| ![Data profile notebook: percentage of missing values per Silver column and league](docs/images/databricks-profile-missing.png) | ![Data profile notebook: matches, home, draw and away percentages and average goals per league](docs/images/databricks-profile-results.png) |
+
+### Scope and setup
+
 This version covers played matches only; training and predictions stay in the main pipeline. Elo runs on the driver because each rating depends on the previous match.
 
 To run it on [Databricks Free Edition](https://www.databricks.com/learn/free-edition), with the Databricks CLI logged in and the season CSVs in `data/raw/`:

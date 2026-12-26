@@ -1,0 +1,69 @@
+// Run in Power BI's DAX query view, then compare with the two SQL files in this folder.
+// Result 1: league and season (Rank and Form need a single team, so they are in result 2)
+EVALUATE
+SUMMARIZECOLUMNS(
+    League[League Key], Season[Season Key],
+    "matches", [Matches],
+    "team_matches", [Team Matches],
+    "goals_for", [Goals For],
+    "goals_against", [Goals Against],
+    "goal_difference", [Goal Difference],
+    "goals_per_match", [Goals per Match],
+    "clean_sheet_pct", [Clean Sheet %],
+    "wins", [Wins],
+    "draws", [Draws],
+    "losses", [Losses],
+    "points", [Points],
+    "points_per_game", [Points per Game],
+    "win_pct", [Win %],
+    "home_win_pct", [Home Win %],
+    "draw_pct", [Draw %],
+    "away_win_pct", [Away Win %],
+    "home_advantage", [Home Advantage],
+    "data_through", FORMAT([Data Through], "yyyy-MM-dd"),
+    "elo", [Elo],
+    "peak_elo", [Peak Elo],
+    "points_per_game_ly", [Points per Game LY],
+    "points_per_game_change", [Points per Game Change],
+    "goals_per_match_ly", [Goals per Match LY],
+    "goals_per_match_change", [Goals per Match Change]
+)
+ORDER BY League[League Key], Season[Season Key]
+
+// Result 2: team and season
+EVALUATE
+GENERATE(
+    SUMMARIZE('Team Match', League[League Key], Season[Season Key]),
+    CALCULATETABLE(
+        ADDCOLUMNS(
+            FILTER(VALUES(Team[Team]), NOT ISBLANK([Team Matches])),
+            "matches", [Matches],
+            "team_matches", [Team Matches],
+            "goals_for", [Goals For],
+            "goals_against", [Goals Against],
+            "goal_difference", [Goal Difference],
+            "goals_per_match", [Goals per Match],
+            "clean_sheet_pct", [Clean Sheet %],
+            "wins", [Wins],
+            "draws", [Draws],
+            "losses", [Losses],
+            "points", [Points],
+            "points_per_game", [Points per Game],
+            "win_pct", [Win %],
+            "home_win_pct", [Home Win %],
+            "draw_pct", [Draw %],
+            "away_win_pct", [Away Win %],
+            "home_advantage", [Home Advantage],
+            "data_through", FORMAT([Data Through], "yyyy-MM-dd"),
+            "elo", [Elo],
+            "peak_elo", [Peak Elo],
+            "points_per_game_ly", [Points per Game LY],
+            "points_per_game_change", [Points per Game Change],
+            "goals_per_match_ly", [Goals per Match LY],
+            "goals_per_match_change", [Goals per Match Change],
+            "form", [Form (last 5)],
+            "table_rank", CALCULATE([Rank])
+        )
+    )
+)
+ORDER BY League[League Key], Season[Season Key], [table_rank]

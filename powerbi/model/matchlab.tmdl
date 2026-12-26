@@ -1,0 +1,466 @@
+createOrReplace
+
+	model Model
+		culture: en-US
+		defaultPowerBIDataSourceVersion: powerBI_V3
+		discourageImplicitMeasures
+		sourceQueryCulture: en-US
+		dataAccessOptions
+			legacyRedirects
+			returnErrorValuesAsNull
+
+		table Date
+			dataCategory: Time
+
+			column 'Date'
+				dataType: dateTime
+				isKey
+				formatString: yyyy-mm-dd
+				summarizeBy: none
+				sourceColumn: date
+
+			column 'Year'
+				dataType: int64
+				formatString: 0
+				summarizeBy: none
+				sourceColumn: year
+
+			column 'Month Number'
+				dataType: int64
+				isHidden
+				formatString: 0
+				summarizeBy: none
+				sourceColumn: month_number
+
+			column 'Month'
+				dataType: string
+				summarizeBy: none
+				sourceColumn: month_name
+				sortByColumn: 'Season Month Number'
+
+			column 'Year Month'
+				dataType: string
+				summarizeBy: none
+				sourceColumn: year_month
+
+			column 'Season Month Number'
+				dataType: int64
+				isHidden
+				formatString: 0
+				summarizeBy: none
+				sourceColumn: season_month_number
+
+			partition 'Date' = m
+				mode: import
+				source =
+						let
+							Source = DatabricksMultiCloud.Catalogs("<DATABRICKS_HOST>", "<WAREHOUSE_HTTP_PATH>", [Catalog = null, Database = null, QueryTags = null, EnableAutomaticProxyDiscovery = "enabled", Implementation = "2.0", Protocol = null]),
+							Catalog = Source{[Name = "workspace", Kind = "Database"]}[Data],
+							Schema = Catalog{[Name = "matchlab_bi", Kind = "Schema"]}[Data],
+							View = Schema{[Name = "dim_date", Kind = "View"]}[Data]
+						in
+							View
+
+		table League
+
+			column 'League Key'
+				dataType: string
+				isHidden
+				summarizeBy: none
+				sourceColumn: league_key
+
+			column 'League'
+				dataType: string
+				summarizeBy: none
+				sourceColumn: league_name
+				sortByColumn: 'Sort Order'
+
+			column 'Country'
+				dataType: string
+				summarizeBy: none
+				sourceColumn: country
+
+			column 'Sort Order'
+				dataType: int64
+				isHidden
+				formatString: 0
+				summarizeBy: none
+				sourceColumn: sort_order
+
+			partition 'League' = m
+				mode: import
+				source =
+						let
+							Source = DatabricksMultiCloud.Catalogs("<DATABRICKS_HOST>", "<WAREHOUSE_HTTP_PATH>", [Catalog = null, Database = null, QueryTags = null, EnableAutomaticProxyDiscovery = "enabled", Implementation = "2.0", Protocol = null]),
+							Catalog = Source{[Name = "workspace", Kind = "Database"]}[Data],
+							Schema = Catalog{[Name = "matchlab_bi", Kind = "Schema"]}[Data],
+							View = Schema{[Name = "dim_league", Kind = "View"]}[Data]
+						in
+							View
+
+		table Season
+
+			column 'Season Key'
+				dataType: int64
+				isHidden
+				formatString: 0
+				summarizeBy: none
+				sourceColumn: season_key
+
+			column 'Season'
+				dataType: string
+				summarizeBy: none
+				sourceColumn: season_name
+
+			column 'Is Current'
+				dataType: boolean
+				summarizeBy: none
+				sourceColumn: is_current
+
+			partition 'Season' = m
+				mode: import
+				source =
+						let
+							Source = DatabricksMultiCloud.Catalogs("<DATABRICKS_HOST>", "<WAREHOUSE_HTTP_PATH>", [Catalog = null, Database = null, QueryTags = null, EnableAutomaticProxyDiscovery = "enabled", Implementation = "2.0", Protocol = null]),
+							Catalog = Source{[Name = "workspace", Kind = "Database"]}[Data],
+							Schema = Catalog{[Name = "matchlab_bi", Kind = "Schema"]}[Data],
+							View = Schema{[Name = "dim_season", Kind = "View"]}[Data]
+						in
+							View
+
+		table Team
+
+			column 'Team Key'
+				dataType: string
+				isHidden
+				summarizeBy: none
+				sourceColumn: team_key
+
+			column 'Team'
+				dataType: string
+				summarizeBy: none
+				sourceColumn: team_name
+
+			partition 'Team' = m
+				mode: import
+				source =
+						let
+							Source = DatabricksMultiCloud.Catalogs("<DATABRICKS_HOST>", "<WAREHOUSE_HTTP_PATH>", [Catalog = null, Database = null, QueryTags = null, EnableAutomaticProxyDiscovery = "enabled", Implementation = "2.0", Protocol = null]),
+							Catalog = Source{[Name = "workspace", Kind = "Database"]}[Data],
+							Schema = Catalog{[Name = "matchlab_bi", Kind = "Schema"]}[Data],
+							View = Schema{[Name = "dim_team", Kind = "View"]}[Data]
+						in
+							View
+
+		table 'Team Match'
+
+			/// Matches played. Each match has two rows, so count distinct keys.
+			measure 'Matches' = DISTINCTCOUNT('Team Match'[Match Key])
+				formatString: #,0
+				displayFolder: 1 Volume
+
+			/// Games from a team point of view: two per match.
+			measure 'Team Matches' = COUNTROWS('Team Match')
+				formatString: #,0
+				displayFolder: 1 Volume
+
+			measure 'Goals For' = SUM('Team Match'[Goals Scored])
+				formatString: #,0
+				displayFolder: 2 Goals
+
+			measure 'Goals Against' = SUM('Team Match'[Goals Conceded])
+				formatString: #,0
+				displayFolder: 2 Goals
+
+			measure 'Goal Difference' = [Goals For] - [Goals Against]
+				formatString: +#,0;-#,0;0
+				displayFolder: 2 Goals
+
+			/// Goals by both sides per match. Correct for one team or a whole league.
+			measure 'Goals per Match' = DIVIDE([Goals For] + [Goals Against], [Team Matches])
+				formatString: 0.00
+				displayFolder: 2 Goals
+
+			measure 'Clean Sheet %' = DIVIDE(COALESCE(CALCULATE([Team Matches], 'Team Match'[Goals Conceded] = 0), 0), [Team Matches])
+				formatString: 0.0%
+				displayFolder: 2 Goals
+
+			/// Zero, not blank, when a team that played has none.
+			measure 'Wins' = IF(NOT ISBLANK([Team Matches]), COALESCE(CALCULATE([Team Matches], KEEPFILTERS('Team Match'[Outcome] = "Win")), 0))
+				formatString: #,0
+				displayFolder: 3 Results
+
+			/// Zero, not blank, when a team that played has none.
+			measure 'Draws' = IF(NOT ISBLANK([Team Matches]), COALESCE(CALCULATE([Team Matches], KEEPFILTERS('Team Match'[Outcome] = "Draw")), 0))
+				formatString: #,0
+				displayFolder: 3 Results
+
+			/// Zero, not blank, when a team that played has none.
+			measure 'Losses' = IF(NOT ISBLANK([Team Matches]), COALESCE(CALCULATE([Team Matches], KEEPFILTERS('Team Match'[Outcome] = "Loss")), 0))
+				formatString: #,0
+				displayFolder: 3 Results
+
+			/// Three for a win, one for a draw. Excludes official points deductions.
+			measure 'Points' = SUM('Team Match'[Match Points])
+				formatString: #,0
+				displayFolder: 3 Results
+
+			measure 'Points per Game' = DIVIDE([Points], [Team Matches])
+				formatString: 0.00
+				displayFolder: 3 Results
+
+			measure 'Win %' = DIVIDE([Wins], [Team Matches])
+				formatString: 0.0%
+				displayFolder: 3 Results
+
+			measure 'Home Win %' = CALCULATE([Win %], 'Team Match'[Venue] = "Home")
+				formatString: 0.0%
+				displayFolder: 4 Home and away
+
+			measure 'Draw %' = DIVIDE([Draws], [Team Matches])
+				formatString: 0.0%
+				displayFolder: 4 Home and away
+
+			measure 'Away Win %' = CALCULATE([Win %], 'Team Match'[Venue] = "Away")
+				formatString: 0.0%
+				displayFolder: 4 Home and away
+
+			/// Points per game at home minus points per game away.
+			measure 'Home Advantage' =
+					CALCULATE([Points per Game], 'Team Match'[Venue] = "Home")
+						- CALCULATE([Points per Game], 'Team Match'[Venue] = "Away")
+				formatString: +0.00;-0.00;0.00
+				displayFolder: 4 Home and away
+
+			/// Same calendar dates one year earlier, so a season in progress is compared fairly.
+			measure 'Points per Game LY' =
+					IF(
+						HASONEVALUE(Season[Season Key]),
+						CALCULATE(
+							[Points per Game],
+							REMOVEFILTERS(Season),
+							DATEADD(
+								DATESBETWEEN('Date'[Date], MIN('Team Match'[Match Date]), MAX('Team Match'[Match Date])),
+								-1,
+								YEAR
+							)
+						)
+					)
+				formatString: 0.00
+				displayFolder: 5 Change over time
+
+			measure 'Points per Game Change' =
+					VAR LastYear = [Points per Game LY]
+					RETURN
+						IF(NOT ISBLANK(LastYear) && NOT ISBLANK([Points per Game]), [Points per Game] - LastYear)
+				formatString: +0.00;-0.00;0.00
+				displayFolder: 5 Change over time
+
+			measure 'Goals per Match LY' =
+					IF(
+						HASONEVALUE(Season[Season Key]),
+						CALCULATE(
+							[Goals per Match],
+							REMOVEFILTERS(Season),
+							DATEADD(
+								DATESBETWEEN('Date'[Date], MIN('Team Match'[Match Date]), MAX('Team Match'[Match Date])),
+								-1,
+								YEAR
+							)
+						)
+					)
+				formatString: 0.00
+				displayFolder: 5 Change over time
+
+			measure 'Goals per Match Change' =
+					VAR LastYear = [Goals per Match LY]
+					RETURN
+						IF(NOT ISBLANK(LastYear) && NOT ISBLANK([Goals per Match]), [Goals per Match] - LastYear)
+				formatString: +0.00;-0.00;0.00
+				displayFolder: 5 Change over time
+
+			/// Rating before the latest match in the period. Averages across teams when several are selected.
+			measure 'Elo' =
+					AVERAGEX(
+						VALUES('Team Match'[Team Key]),
+						VAR LatestMatch = CALCULATE(MAX('Team Match'[Match Date]))
+						RETURN
+							CALCULATE(MAX('Team Match'[Pre-match Elo]), 'Team Match'[Match Date] = LatestMatch)
+					)
+				formatString: #,0
+				displayFolder: 6 Elo
+
+			measure 'Peak Elo' = MAX('Team Match'[Pre-match Elo])
+				formatString: #,0
+				displayFolder: 6 Elo
+
+			/// Position within the selected league and season: points, goal difference, goals scored. Leagues that use head-to-head can differ.
+			measure 'Rank' =
+					VAR Played = FILTER(ALL(Team), NOT ISBLANK([Team Matches]))
+					RETURN
+						IF(
+							HASONEVALUE(Team[Team Key]) && NOT ISBLANK([Team Matches]),
+							RANKX(Played, [Points] + [Goal Difference] / 1000 + [Goals For] / 1000000)
+						)
+				formatString: 0
+				displayFolder: 3 Results
+
+			/// Latest result on the right.
+			measure 'Form (last 5)' =
+					IF(
+						HASONEVALUE(Team[Team Key]),
+						CONCATENATEX(
+							TOPN(5, 'Team Match', 'Team Match'[Match Date], DESC),
+							LEFT('Team Match'[Outcome], 1),
+							" ",
+							'Team Match'[Match Date],
+							ASC
+						)
+					)
+				displayFolder: 3 Results
+
+			measure 'Data Through' = MAX('Team Match'[Match Date])
+				formatString: d mmm yyyy
+				displayFolder: 1 Volume
+
+			/// Says what the Team analysis page is showing, including when the chosen team is not in the chosen league or season.
+			measure 'Team Note' =
+					VAR LeagueName = SELECTEDVALUE(League[League], "all leagues")
+					VAR SeasonName = SELECTEDVALUE(Season[Season], "all seasons")
+					VAR TeamName = SELECTEDVALUE(Team[Team], "The selected teams")
+					RETURN
+						SWITCH(
+							TRUE(),
+							NOT ISFILTERED(Team[Team]), "All teams, " & LeagueName & ", " & SeasonName,
+							ISBLANK([Team Matches]), TeamName & " did not play in " & LeagueName & " in " & SeasonName & ". Showing league totals.",
+							TeamName & ", " & LeagueName & ", " & SeasonName
+						)
+				displayFolder: 7 Page text
+
+			column 'Match Key'
+				dataType: string
+				isHidden
+				summarizeBy: none
+				sourceColumn: match_key
+
+			column 'Match Date'
+				dataType: dateTime
+				isHidden
+				formatString: yyyy-mm-dd
+				summarizeBy: none
+				sourceColumn: match_date
+
+			column 'League Key'
+				dataType: string
+				isHidden
+				summarizeBy: none
+				sourceColumn: league_key
+
+			column 'Season Key'
+				dataType: int64
+				isHidden
+				summarizeBy: none
+				sourceColumn: season_key
+
+			column 'Team Key'
+				dataType: string
+				isHidden
+				summarizeBy: none
+				sourceColumn: team_key
+
+			column 'Opponent Key'
+				dataType: string
+				isHidden
+				summarizeBy: none
+				sourceColumn: opponent_key
+
+			column 'Venue'
+				dataType: string
+				summarizeBy: none
+				sourceColumn: venue
+
+			column 'Outcome'
+				dataType: string
+				summarizeBy: none
+				sourceColumn: outcome
+
+			column 'Goals Scored'
+				dataType: int64
+				isHidden
+				formatString: 0
+				summarizeBy: none
+				sourceColumn: goals_for
+
+			column 'Goals Conceded'
+				dataType: int64
+				isHidden
+				formatString: 0
+				summarizeBy: none
+				sourceColumn: goals_against
+
+			column 'Match Points'
+				dataType: int64
+				isHidden
+				formatString: 0
+				summarizeBy: none
+				sourceColumn: points
+
+			column 'Pre-match Elo'
+				dataType: double
+				isHidden
+				summarizeBy: none
+				sourceColumn: pre_match_elo
+
+			partition 'Team Match' = m
+				mode: import
+				source =
+						let
+							Source = DatabricksMultiCloud.Catalogs("<DATABRICKS_HOST>", "<WAREHOUSE_HTTP_PATH>", [Catalog = null, Database = null, QueryTags = null, EnableAutomaticProxyDiscovery = "enabled", Implementation = "2.0", Protocol = null]),
+							Catalog = Source{[Name = "workspace", Kind = "Database"]}[Data],
+							Schema = Catalog{[Name = "matchlab_bi", Kind = "Schema"]}[Data],
+							View = Schema{[Name = "fact_team_match", Kind = "View"]}[Data]
+						in
+							View
+
+		/// Applied as a filter on the team cards and the points per game chart. A slicer keeps its team when the league changes, so without this they would go blank.
+		table 'Team Fallback'
+			isHidden
+
+			calculationGroup
+
+				calculationItem 'Whole league if team is absent' =
+						IF(
+							ISBLANK(CALCULATE(COUNTROWS('Team Match'), ALLSELECTED(Season), ALLSELECTED('Date'), ALLSELECTED('Team Match'[Venue]))),
+							CALCULATE(SELECTEDMEASURE(), REMOVEFILTERS(Team)),
+							SELECTEDMEASURE()
+						)
+
+			column 'Team Fallback'
+				dataType: string
+				summarizeBy: none
+				sourceColumn: Name
+				sortByColumn: Ordinal
+
+			column Ordinal
+				dataType: int64
+				isHidden
+				summarizeBy: none
+				sourceColumn: Ordinal
+
+		relationship match_to_date
+			fromColumn: 'Team Match'.'Match Date'
+			toColumn: Date.Date
+
+		relationship match_to_league
+			fromColumn: 'Team Match'.'League Key'
+			toColumn: League.'League Key'
+
+		relationship match_to_season
+			fromColumn: 'Team Match'.'Season Key'
+			toColumn: Season.'Season Key'
+
+		relationship match_to_team
+			fromColumn: 'Team Match'.'Team Key'
+			toColumn: Team.'Team Key'
+
+		annotation __PBI_TimeIntelligenceEnabled = 0

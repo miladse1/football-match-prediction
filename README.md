@@ -4,7 +4,7 @@
 
 End-to-end data pipeline and models that estimate **Home / Draw / Away** probabilities for the Premier League, La Liga, Bundesliga, Serie A, and Ligue 1, then serve them in a local dashboard with season forecasts.
 
-Built with **Apache Airflow, PySpark, PostgreSQL, scikit-learn, XGBoost, and FastAPI**, with a [Databricks lakehouse version](#databricks-lakehouse-version) of the data pipeline and a benchmarked [AWS Lambda inference API](#serverless-inference-aws-lambda). Each league gets its own walk-forward model selection and an untouched holdout season. Pre-match probabilities are frozen once a result arrives.
+Built with **Apache Airflow, PySpark, PostgreSQL, scikit-learn, XGBoost, and FastAPI**, with a [Databricks lakehouse version](#databricks-lakehouse-version) of the data pipeline, a [Power BI report](#power-bi-report) on top of it, and a benchmarked [AWS Lambda inference API](#serverless-inference-aws-lambda). Each league gets its own walk-forward model selection and an untouched holdout season. Pre-match probabilities are frozen once a result arrives.
 
 ![MatchLab dashboard overview: live 2026/27 Premier League probabilities, next fixtures and title race](docs/images/dashboard-overview.png)
 
@@ -57,7 +57,7 @@ Design notes: [docs/architecture.md](docs/architecture.md)
 
 ## Tech stack
 
-Python, PostgreSQL, Apache Airflow 2.10, PySpark 3.5, pandas, scikit-learn, XGBoost, FastAPI, Docker Compose. Cloud: Databricks (Delta Lake, Unity Catalog, Jobs) and AWS (Lambda, API Gateway, ECR, CloudFormation).
+Python, PostgreSQL, Apache Airflow 2.10, PySpark 3.5, pandas, scikit-learn, XGBoost, FastAPI, Docker Compose. Cloud: Databricks (Delta Lake, Unity Catalog, Jobs) and AWS (Lambda, API Gateway, ECR, CloudFormation). BI: Power BI Service (semantic model, DAX).
 
 ## Data sources
 
@@ -321,6 +321,31 @@ databricks bundle deploy
 for f in ../data/raw/*.csv; do databricks fs cp "$f" dbfs:/Volumes/workspace/matchlab/raw/ --overwrite; done
 databricks bundle run matchlab_medallion
 ```
+
+## Power BI report
+
+A two-page report on the Databricks tables, built entirely in the browser with Power BI Service, not Power BI Desktop. It is separate from the FastAPI dashboard and shows match history and team performance, not model predictions.
+
+| League overview | Team analysis |
+|---|---|
+| ![Power BI league overview: goals per match, home, draw and away shares and home advantage by league and season](powerbi/screenshots/league-overview.png) | ![Power BI team analysis: Arsenal in 2025/26 with KPI cards, league table, Elo history and points per game](powerbi/screenshots/team-analysis.png) |
+
+```text
+matchlab Silver and Gold tables
+  → matchlab_bi views      star schema: one fact, four dimensions
+  → Power BI Import model  relationships, date table, DAX measures
+  → two-page report        season, league and team slicers
+```
+
+![Power BI semantic model: Team, Date, League and Season dimensions linked one-to-many to the Team Match fact table, plus the hidden Team Fallback calculation group](powerbi/screenshots/semantic-model.png)
+
+- **Star schema in SQL.** The fact view has one row per team per match (29,980 rows from 14,990 matches), linked to date, league, season and team dimensions.
+- **26 DAX KPI measures**, including year-over-year change, league rank, last-five form and Elo.
+- **Checked against independent SQL.** All 26 measures match separate Databricks queries: 23,804 values across every league and team season, with no differences.
+- **Stale team selections handled.** If the selected team did not play in the chosen league or season, a calculation group switches the cards to league totals and a note on the page says so.
+- **Manual refresh.** Nothing is scheduled: run the Databricks job, then refresh the model in Power BI.
+
+SQL views, model definition, theme, validation queries and setup steps: [powerbi/README.md](powerbi/README.md).
 
 ## Limitations
 
